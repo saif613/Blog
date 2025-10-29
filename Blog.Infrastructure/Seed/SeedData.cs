@@ -18,7 +18,7 @@ namespace Blog.Infrastructure.Seed
         const int sentencelimit = 5, wordslimit = 10;
         public static async Task SeedDb(BlogDbContext context, CancellationToken ct = default)
         {
-            var faker = new Faker("en");
+            var faker = new Faker();
             #region Seed Users
             if (!await context.Users.AnyAsync(ct))
             {
