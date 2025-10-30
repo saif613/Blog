@@ -7,7 +7,7 @@ namespace Blog.Domain.Enums;
 public enum ReactionKind
 {
     Like = 1,
-    Love,
-    Clap,
-    Smile
+    Love = 2,
+    Clap = 3,
+    Smile = 4,
 }
