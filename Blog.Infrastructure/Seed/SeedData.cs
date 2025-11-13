@@ -20,9 +20,10 @@ namespace Blog.Infrastructure.Seed
         {
             var faker = new Faker();
             #region Seed Users
+            var users = new List<User>();
+
             if (!await context.Users.AnyAsync(ct))
             {
-                List<User> users = new();
                 for (int i = 0; i < 10; i++)
                 {
                     var username = faker.Internet.UserName().ToLowerInvariant();
@@ -40,11 +41,11 @@ namespace Blog.Infrastructure.Seed
             #endregion
 
             #region Seed Posts
+            var posts = new List<Post>();
             if (!await context.Posts.AnyAsync(ct))
             {
                 var random = new Random();
-                List<Post> posts = new();
-                var users = context.Users.AsNoTracking().ToList();
+                users = context.Users.AsNoTracking().ToList();
                 for (int i = 0; i < 50; i++)
                 {
                     var author = faker.PickRandom(users);
@@ -60,15 +61,13 @@ namespace Blog.Infrastructure.Seed
             #endregion
 
             #region Seed Comment
+            var comments = new List<Comment>();
             if (!await context.Comments.AnyAsync(ct))
             {
                 var random = new Random();
-                List<Comment> comments = new();
 
-                var users = context.Users.AsNoTracking().ToList();
-                var posts = context.Posts.AsNoTracking().ToList();
-
-
+                users = await context.Users.AsNoTracking().ToListAsync(ct);
+                posts = await context.Posts.AsNoTracking().ToListAsync(ct);
                 for (int i = 0; i < 100; i++)
                 {
                     var author = faker.PickRandom(users);
@@ -88,97 +87,87 @@ namespace Blog.Infrastructure.Seed
             #region Seed Reaction
             if (!await context.Reactions.AnyAsync(ct))
             {
-                List<Reaction> reactionsOnPosts = new();
-                List<Reaction> reactionsOnComments = new();
-
+                var reactionKind = Enum.GetValues<ReactionKind>();
+                var reactionToAdd = new List<Reaction>();
+                var reactedUserPost = new HashSet<(int, int)>();
+                var reactedUserComment = new HashSet<(int, int)>();
                 HashSet<string> reactionKeys = new();
+                var random = new Random();
 
-                var users = context.Users.AsNoTracking().ToList();
-                var posts = context.Posts.AsNoTracking().ToList();
-                var comments = context.Comments.AsNoTracking().ToList();
-
-                var reactions = Enum.GetValues(typeof(ReactionKind))
-                                    .Cast<ReactionKind>();
+                users = await context.Users.AsNoTracking().ToListAsync(ct);
+                posts = await context.Posts.AsNoTracking().ToListAsync(ct);
+                comments = await context.Comments.AsNoTracking().ToListAsync(ct);
 
                 for (int i = 0; i < 1000; i++)
                 {
-                    var author = faker.PickRandom(users);
+                    var user = faker.PickRandom(users);
                     var post = faker.PickRandom(posts);
-                    var kind = faker.PickRandom(reactions);
-
-                    var key = $"P-{post.Id}-{author.Id}-{kind}";
-                    if (reactionKeys.Add(key))
-                    {
-                        reactionsOnPosts.Add(new Reaction
-                        {
-                            PostId = post.Id,
-                            UserId = author.Id,
-                            Kind = kind
-                        });
-                    }
-                }
-
-                for (int i = 0; i < 500; i++)
-                {
-                    var author = faker.PickRandom(users);
                     var comment = faker.PickRandom(comments);
-                    var kind = faker.PickRandom(reactions);
+                    var kind = faker.PickRandom(reactionKind);
+                    bool reactToPost = random.Next(10) % 2 == 1;
 
-                    var key = $"C-{comment.Id}-{author.Id}-{kind}";
-                    if (reactionKeys.Add(key))
+                    if (reactToPost)
                     {
-                        reactionsOnComments.Add(new Reaction
+                        if (reactedUserPost.Add((user.Id, post.Id)))
                         {
-                            CommentId = comment.Id,
-                            UserId = author.Id,
-                            Kind = kind
-                        });
+                            reactionToAdd.Add(new Reaction
+                            {
+                                UserId = user.Id,
+                                PostId = post.Id,
+                                Kind = kind,
+                            });
+                        }
+                    }
+                    else
+                    {
+                        if (reactedUserComment.Add((user.Id, comment.Id)))
+                        {
+                            reactionToAdd.Add(new Reaction
+                            {
+                                UserId = user.Id,
+                                CommentId = comment.Id,
+                                Kind = kind,
+                            });
+                        }
                     }
                 }
-
-                await context.Reactions.AddRangeAsync(reactionsOnPosts, ct);
-                await context.Reactions.AddRangeAsync(reactionsOnComments, ct);
+                await context.Reactions.AddRangeAsync(reactionToAdd, ct);
                 await context.SaveChangesAsync(ct);
             }
             #endregion
 
-            #region Follow
-            if (!await context.Follows.AnyAsync(ct))
+            #region Followings
+            users = await context.Users.AsNoTracking().ToListAsync(ct);
+            const double density = 0.5;
+            var userIds = users.Select(userId => userId.Id).ToArray();
+
+
+            var allPairs =
+                (from followerId in userIds
+                 from followeeId in userIds
+                 where followerId != followeeId
+                 select new Follow
+                 {
+                     FollowerId = followerId,
+                     FolloweeId = followeeId,
+                 }).ToList();
+
+            var taken = (int)(allPairs.Count() * density);
+
+            var rnd = Random.Shared;
+            for (int i = allPairs.ToList().Count() - 1; i >= 0; i--)
             {
-                List<Follow> follows = new();
-                HashSet<string> followKeys = new();
-
-                var users = context.Users.AsNoTracking().ToList();
-
-                for (int i = 0; i < 40; i++)
-                {
-                    var userFollower = faker.PickRandom(users);
-                    var userFollowee = faker.PickRandom(users);
-
-
-                    if (userFollower.Id == userFollowee.Id)
-                        continue;
-
-
-                    var key = $"F-{userFollower.Id}-{userFollowee.Id}";
-
-                    if (followKeys.Add(key))
-                    {
-                        follows.Add(new Follow
-                        {
-                            FollowerId = userFollower.Id,
-                            FolloweeId = userFollowee.Id
-                        });
-                    }
-                }
-
-                await context.Follows.AddRangeAsync(follows, ct);
-                await context.SaveChangesAsync(ct);
+                int j = rnd.Next(i + 1);
+                (allPairs[i], allPairs[j]) = (allPairs[j], allPairs[i]);
             }
 
+            var shuffled = allPairs
+                .Take(taken)
+                .ToList();
+
+            await context.Follows.AddRangeAsync(shuffled, ct);
+            await context.SaveChangesAsync(ct);
             #endregion
         }
-
     }
 }
-
