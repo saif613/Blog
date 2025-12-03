@@ -6,7 +6,8 @@ using System.Threading.Tasks;
 
 namespace Blog.Appliction.DTOs
 {
-    internal class CommentDto
+    public class UpdateCommentDto
     {
+        public string Content { get; set; } = null!;
     }
 }
