@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 
 namespace Blog.Appliction.DTOs
 {
-    internal class PostRankDto
+    public class FollowDto
     {
+        public required int FollowerId { get; init; }
+        public required int FolloweeId { get; init; }
     }
 }
